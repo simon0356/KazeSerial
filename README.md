@@ -122,9 +122,9 @@ Then register it with your agent — for Claude Code:
 claude mcp add --transport http kazeserial http://127.0.0.1:9339/mcp
 ```
 
-The server is never started automatically from the settings: it is off at each launch. To start it
-at launch instead of checking the box, set `KAZESERIAL_MCP_PORT`
-(use `0` to let the OS pick a free port):
+By default the server is off at each launch. To start it at every launch, check
+**Start MCP server at launch** (opt-in, saved with the other settings). You can also start it at
+launch for a single run by setting `KAZESERIAL_MCP_PORT` (use `0` to let the OS pick a free port):
 
 ```bash
 KAZESERIAL_MCP_PORT=9339 kazeserial
@@ -159,8 +159,8 @@ to the serial port.
 ## Configuration
 
 - **Highlights**: Highlight settings are automatically saved to `highlight_settings.json` in the application configuration directory.
-- **Application settings**: Config tab settings (line numbers, minimap, timestamps, new line highlight, serial auto-reconnect, MCP server port) are saved to `app_config.json` in the same directory.
-- **MCP server**: Off by default, started from the Config tab. `KAZESERIAL_MCP_PORT` starts it at launch; `KAZESERIAL_LOG_CAPACITY` sets the number of lines kept in memory.
+- **Application settings**: Config tab settings (line numbers, minimap, timestamps, new line highlight, serial auto-reconnect, MCP server port and start at launch) are saved to `app_config.json` in the same directory.
+- **MCP server**: Off by default, started from the Config tab. **Start MCP server at launch** (opt-in) or `KAZESERIAL_MCP_PORT` starts it at launch; `KAZESERIAL_LOG_CAPACITY` sets the number of lines kept in memory.
 
 ## Background
 Since I work as an embedded software developper, most of my work time consist of looking on serial monitor for debug purpose.

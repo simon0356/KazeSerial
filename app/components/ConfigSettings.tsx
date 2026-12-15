@@ -67,9 +67,10 @@ type BooleanSetting = { [K in keyof AppConfig]: AppConfig[K] extends boolean ? K
 interface ConfigSettingsProps {
   config: AppConfig;
   onConfigChange: (changes: Partial<AppConfig>) => void;
+  isConfigLoaded: boolean;
 }
 
-const ConfigSettings: React.FC<ConfigSettingsProps> = ({ config, onConfigChange }) => {
+const ConfigSettings: React.FC<ConfigSettingsProps> = ({ config, onConfigChange, isConfigLoaded }) => {
   // Checkbox of an on / off setting
   const checkbox = (label: string, setting: BooleanSetting, props?: { disabled?: boolean; sx?: SxProps<Theme> }) => (
     <FormControlLabel
@@ -227,7 +228,13 @@ const ConfigSettings: React.FC<ConfigSettingsProps> = ({ config, onConfigChange 
       </Box>
       <Divider sx={{ my: 1.5 }} />
       <SectionTitle>MCP server</SectionTitle>
-      <McpSettings port={config.mcpPort} onPortChange={(mcpPort) => onConfigChange({ mcpPort })} />
+      <McpSettings
+        port={config.mcpPort}
+        onPortChange={(mcpPort) => onConfigChange({ mcpPort })}
+        autoStart={config.mcpAutoStart}
+        onAutoStartChange={(mcpAutoStart) => onConfigChange({ mcpAutoStart })}
+        isConfigLoaded={isConfigLoaded}
+      />
       <Divider sx={{ my: 1.5 }} />
       <SectionTitle>Updates</SectionTitle>
       {checkbox('Check for a new version at launch', 'checkForUpdates')}

@@ -663,7 +663,7 @@ export default function Home() {
           >
             {/* ControlPanel: always mounted, hidden when panel is collapsed */}
             <Box sx={{ flex: 1, overflow: 'hidden', display: isSettingsPanelOpen ? 'flex' : 'none', flexDirection: 'column' }}>
-              <ControlPanel config={config} onConfigChange={updateConfig} />
+              <ControlPanel config={config} onConfigChange={updateConfig} isConfigLoaded={isConfigLoaded} />
             </Box>
             {/* Collapsed strip: vertical "Settings" label */}
             {!isSettingsPanelOpen && (

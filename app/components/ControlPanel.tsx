@@ -23,9 +23,11 @@ const TabPanel: React.FC<{ active: boolean; children?: React.ReactNode; sx?: obj
 interface ControlPanelProps {
   config: AppConfig;
   onConfigChange: (changes: Partial<AppConfig>) => void;
+  // Whether the settings file has been read yet, for actions at launch that depend on the settings
+  isConfigLoaded: boolean;
 }
 
-const ControlPanel: React.FC<ControlPanelProps> = ({ config, onConfigChange }) => {
+const ControlPanel: React.FC<ControlPanelProps> = ({ config, onConfigChange, isConfigLoaded }) => {
   const [mainTab, setMainTab] = useState<MainTab>('source');
   const [sourceTab, setSourceTab] = useState<SourceTab>('serial');
 
@@ -70,7 +72,7 @@ const ControlPanel: React.FC<ControlPanelProps> = ({ config, onConfigChange }) =
         <HighLighSettings />
       </TabPanel>
       <TabPanel active={mainTab === 'config'} sx={{ flex: 1, overflowY: 'auto', minHeight: 0, p: 3 }}>
-        <ConfigSettings config={config} onConfigChange={onConfigChange} />
+        <ConfigSettings config={config} onConfigChange={onConfigChange} isConfigLoaded={isConfigLoaded} />
       </TabPanel>
     </Box>
   );
