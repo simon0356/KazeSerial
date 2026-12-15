@@ -91,6 +91,14 @@ npm run tauri build
 
 The output binary/installer will be located in `src-tauri/target/release/bundle/`.
 
+To build only the Linux `.deb` package:
+
+```bash
+npm run tauri build -- --bundles deb
+```
+
+The Tauri bundler writes your UID/GID into the `.deb` archive headers, which only hold 6 characters: with a large UID/GID (e.g. a domain account), the package comes out corrupted and `apt` refuses it. After every `npm run tauri ...`, the `posttauri` npm hook runs `scripts/fix-deb.mjs`, which detects such packages and repacks them with `dpkg-deb` so that they install normally. The hook does nothing on CI (when `CI` is set) or outside Linux.
+
 ## AI agent access (MCP)
 
 Kaze Serial can expose its log buffer to an AI coding agent through an [MCP](https://modelcontextprotocol.io)
