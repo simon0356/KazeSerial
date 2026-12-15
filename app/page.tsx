@@ -24,6 +24,7 @@ import MenuItem from '@mui/material/MenuItem';
 import { save } from '@tauri-apps/plugin-dialog';
 import { writeTextFile } from '@tauri-apps/plugin-fs';
 import ControlPanel from './components/ControlPanel';
+import UpdateDialog from './components/UpdateDialog';
 import ToolbarButton from './components/ToolbarButton';
 import SearchBar from './components/SearchBar';
 import SendBar from './components/SendBar';
@@ -41,6 +42,10 @@ let demoTime = 0;
 const darkTheme = createTheme({
   palette: { mode: 'dark' },
   typography: { button: { textTransform: 'none' } },
+  components: {
+    // A tooltip closes when the pointer leaves its element, even onto the tooltip, so it never stays over other controls
+    MuiTooltip: { defaultProps: { disableInteractive: true } },
+  },
 });
 
 // Scrolls the list so that row `rowIndex` is at its bottom
@@ -130,7 +135,7 @@ export default function Home() {
   const ignoreMainScrollUntilRef = useRef(0);
   const ignoreFocusScrollUntilRef = useRef(0);
 
-  const [config, updateConfig] = useAppConfig();
+  const [config, updateConfig, isConfigLoaded] = useAppConfig();
   const [logs, setLogs] = useState<SerialMessage[]>([]);
   const [focusLogs, setFocusLogs] = useState<SerialMessage[]>([]);
   const [mainList] = useState(() => createLineList(setLogs));
@@ -658,7 +663,7 @@ export default function Home() {
           >
             {/* ControlPanel: always mounted, hidden when panel is collapsed */}
             <Box sx={{ flex: 1, overflow: 'hidden', display: isSettingsPanelOpen ? 'flex' : 'none', flexDirection: 'column' }}>
-              <ControlPanel config={config} onConfigChange={updateConfig} />
+              <ControlPanel config={config} onConfigChange={updateConfig} isConfigLoaded={isConfigLoaded} />
             </Box>
             {/* Collapsed strip: vertical "Settings" label */}
             {!isSettingsPanelOpen && (
@@ -684,6 +689,7 @@ export default function Home() {
             )}
           </Resizable>
         </Container>
+        <UpdateDialog enabled={isConfigLoaded && config.checkForUpdates} />
     </ThemeProvider>
   );
 }

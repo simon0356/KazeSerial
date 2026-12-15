@@ -91,6 +91,14 @@ npm run tauri build
 
 The output binary/installer will be located in `src-tauri/target/release/bundle/`.
 
+To build only the Linux `.deb` package:
+
+```bash
+npm run tauri build -- --bundles deb
+```
+
+The Tauri bundler writes your UID/GID into the `.deb` archive headers, which only hold 6 characters: with a large UID/GID (e.g. a domain account), the package comes out corrupted and `apt` refuses it. After every `npm run tauri ...`, the `posttauri` npm hook runs `scripts/fix-deb.mjs`, which detects such packages and repacks them with `dpkg-deb` so that they install normally. The hook does nothing on CI (when `CI` is set) or outside Linux.
+
 ## AI agent access (MCP)
 
 Kaze Serial can expose its log buffer to an AI coding agent through an [MCP](https://modelcontextprotocol.io)
@@ -114,9 +122,9 @@ Then register it with your agent — for Claude Code:
 claude mcp add --transport http kazeserial http://127.0.0.1:9339/mcp
 ```
 
-The server is never started automatically from the settings: it is off at each launch. To start it
-at launch instead of checking the box, set `KAZESERIAL_MCP_PORT`
-(use `0` to let the OS pick a free port):
+By default the server is off at each launch. To start it at every launch, check
+**Start MCP server at launch** (opt-in, saved with the other settings). You can also start it at
+launch for a single run by setting `KAZESERIAL_MCP_PORT` (use `0` to let the OS pick a free port):
 
 ```bash
 KAZESERIAL_MCP_PORT=9339 kazeserial
@@ -151,8 +159,8 @@ to the serial port.
 ## Configuration
 
 - **Highlights**: Highlight settings are automatically saved to `highlight_settings.json` in the application configuration directory.
-- **Application settings**: Config tab settings (line numbers, minimap, timestamps, new line highlight, serial auto-reconnect, MCP server port) are saved to `app_config.json` in the same directory.
-- **MCP server**: Off by default, started from the Config tab. `KAZESERIAL_MCP_PORT` starts it at launch; `KAZESERIAL_LOG_CAPACITY` sets the number of lines kept in memory.
+- **Application settings**: Config tab settings (line numbers, minimap, timestamps, new line highlight, serial auto-reconnect, MCP server port and start at launch) are saved to `app_config.json` in the same directory.
+- **MCP server**: Off by default, started from the Config tab. **Start MCP server at launch** (opt-in) or `KAZESERIAL_MCP_PORT` starts it at launch; `KAZESERIAL_LOG_CAPACITY` sets the number of lines kept in memory.
 
 ## Background
 Since I work as an embedded software developper, most of my work time consist of looking on serial monitor for debug purpose.

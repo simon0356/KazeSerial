@@ -16,8 +16,10 @@ export type AppConfig = {
   timestampInactivityMs: number;
   // Format of the timestamp column, see formatTimestamp
   timestampFormat: string;
-  // Port of the MCP server; the server itself is never started automatically
+  // Port of the MCP server
   mcpPort: number;
+  // Start the MCP server at launch (opt-in); otherwise it is only started from the Config tab
+  mcpAutoStart: boolean;
   // New lines get a background highlight fading out over `newLineHighlightMs`
   highlightNewLines: boolean;
   newLineHighlightMs: number;
@@ -33,6 +35,8 @@ export type AppConfig = {
   logFileMaxLines: number;
   // Chosen in the send bar under the main terminal
   sendLineEnding: LineEnding;
+  // At launch, look for a newer release on GitHub and tell the user about it
+  checkForUpdates: boolean;
 };
 
 export const DEFAULT_APP_CONFIG: AppConfig = {
@@ -44,6 +48,7 @@ export const DEFAULT_APP_CONFIG: AppConfig = {
   timestampInactivityMs: 500,
   timestampFormat: DEFAULT_TIMESTAMP_FORMAT,
   mcpPort: 9339,
+  mcpAutoStart: false,
   highlightNewLines: true,
   newLineHighlightMs: 3000,
   newLineHighlightColor: '#7896b429',
@@ -54,4 +59,5 @@ export const DEFAULT_APP_CONFIG: AppConfig = {
   logFileMaxFiles: 10,
   logFileMaxLines: 10000,
   sendLineEnding: 'lf',
+  checkForUpdates: true,
 };

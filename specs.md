@@ -23,7 +23,10 @@ The app uses a **dark theme** throughout.
 | Async runtime | Tokio |
 | Persistence | `tauri-plugin-fs` (AppConfig directory) |
 | File dialogs | `tauri-plugin-dialog` |
+| External links (default browser) | `tauri-plugin-opener` |
 | Local time (log files) | `chrono` crate |
+
+The MUI theme (`darkTheme` in `page.tsx`) also turns off text transform on buttons, and makes every `Tooltip` non-interactive (`disableInteractive` by default): a tooltip closes as soon as the pointer leaves its element, even onto the tooltip itself, so it never stays over other controls.
 
 ---
 
@@ -264,7 +267,7 @@ Serial port configuration:
 Open and Follow are disabled until a file is chosen. While following, the select button, the file field and Open are disabled (following would keep appending to an opened file). See [File Follow](#file-follow-tail--f) for the backend behavior.
 
 ### Config tab
-`ConfigSettings` component, a list of application settings in four groups, each starting with a small title (`SectionTitle` component: MUI `overline` text, secondary color): **Display** (from *Show line numbers* to *Highlight new lines*), **Serial** (*Auto-reconnect serial port*), **Log files** (from *Save logs to files* to *Max lines per file*) and **MCP server** (*Enable MCP server* and *Port*).
+`ConfigSettings` component, a list of application settings in five groups, each starting with a small title (`SectionTitle` component: MUI `overline` text, secondary color): **Display** (from *Show line numbers* to *Highlight new lines*), **Serial** (*Auto-reconnect serial port*), **Log files** (from *Save logs to files* to *Max lines per file*), **MCP server** (*Enable MCP server*, *Port* and *Start MCP server at launch*) and **Updates** (*Check for a new version at launch*).
 
 | Setting | Default | Effect |
 |---|---|---|
@@ -280,14 +283,31 @@ Open and Follow are disabled until a file is chosen. While following, the select
 | **Folder** (read-only field, indented) + **Choose…** + **Default** buttons | default folder | Folder of the log files. Shows the default folder (given by `get_default_log_folder`, with a *Default folder* caption) until one is chosen with **Choose…** (folder dialog). **Default** (shown only when a folder is chosen) goes back to the default folder |
 | **Rotate files** (checkbox, indented) | on | Starts a new file when the current one is full, and deletes the oldest files beyond the maximum |
 | **Max files** + **Max lines per file** (`IntegerField`, indented twice) | 10, 10 000 | Rotation limits, integers ≥ 1. Disabled while rotation is off |
-| **Enable MCP server** (checkbox) | off | Starts or stops the [MCP server](#mcp-server) with `start_mcp_server` / `stop_mcp_server`. Reflects the real server state, read with `get_mcp_status` on mount (the server survives webview reloads and can be started by `KAZESERIAL_MCP_PORT`). **Not saved**: the server is off at each launch. Shows `Listening on {url}` while running, or the start error (e.g. port in use) |
+| **Enable MCP server** (checkbox) | off | Starts or stops the [MCP server](#mcp-server) with `start_mcp_server` / `stop_mcp_server`. Reflects the real server state, read with `get_mcp_status` once the settings are loaded (the server survives webview reloads and can be started by `KAZESERIAL_MCP_PORT`). **Not saved**: the server is off at each launch, unless *Start MCP server at launch* is checked. Shows `Listening on {url}` while running, or the start error (e.g. port in use) |
 | **Port** (number field) | 9339 | MCP server port, 1–65535, saved. Applied on Enter or when the field loses focus: an invalid value is dropped, and a running server is restarted on the new port (`McpSettings` component) |
+| **Start MCP server at launch** (checkbox) | off | Opt-in, saved (`mcpAutoStart`). Once the settings are loaded at launch, `McpSettings` calls `start_mcp_server` with the saved port instead of `get_mcp_status`; a server already running (webview reload, `KAZESERIAL_MCP_PORT`) is reported as is. A start error is shown as for *Enable MCP server*. Checking or unchecking it does not start or stop the server |
+| **Check for a new version at launch** (checkbox) | on | At launch, looks for a newer release on GitHub and shows a dialog with its link, see [Update check](#update-check). Applied on the next launch |
 
-Settings are held in `page.tsx` through the `useAppConfig` hook, and saved to `app_config.json` in `BaseDirectory.AppConfig` on every change. The log file settings (`logFileEnabled`, `logFileFolder` — empty for the default folder —, `logFileRotation`, `logFileMaxFiles`, `logFileMaxLines`) and the timestamp settings are also sent to the backend with `set_log_file_settings` at launch and whenever one of them changes. On mount, the file is read and merged over the defaults (`DEFAULT_APP_CONFIG`), so settings added later get their default value; a missing file keeps the defaults. `updateConfig` is stable and `ControlPanel` is memoized, so the settings panel does not render again with every new log line, only when a setting changes.
+**Version**: below the settings, at the bottom right of the tab, a caption in secondary color shows `KazeSerial v{version}`, the version read with `getVersion()` (`@tauri-apps/api/app`), i.e. the `version` of `tauri.conf.json`. The tab content fills the panel height, so the caption stays at the bottom of the panel when the settings are shorter than the panel, and comes after the last setting otherwise. It is not shown outside Tauri, where `getVersion` fails.
+
+Settings are held in `page.tsx` through the `useAppConfig` hook, and saved to `app_config.json` in `BaseDirectory.AppConfig` on every change. The log file settings (`logFileEnabled`, `logFileFolder` — empty for the default folder —, `logFileRotation`, `logFileMaxFiles`, `logFileMaxLines`) and the timestamp settings are also sent to the backend with `set_log_file_settings` at launch and whenever one of them changes. On mount, the file is read and merged over the defaults (`DEFAULT_APP_CONFIG`), so settings added later get their default value; a missing file keeps the defaults. `useAppConfig` also returns whether the file has been read (or found missing), for actions at launch that depend on a setting, such as the [update check](#update-check) or *Start MCP server at launch* (passed down to `McpSettings` through `ControlPanel` and `ConfigSettings` as `isConfigLoaded`). `updateConfig` is stable and `ControlPanel` is memoized, so the settings panel does not render again with every new log line, only when a setting changes.
 
 ### Tab behavior
 - **Inactive tabs stay mounted**: they are only hidden, so switching tabs keeps their internal state (open serial connection, loaded highlight rules).
 - Inactive panels, of the main tabs and of the source tabs, use `display: none`.
+
+---
+
+## Update check
+
+At launch, KazeSerial tells the user when a newer release is published on GitHub (`UpdateDialog` component, rendered by `page.tsx`).
+
+1. **When**: once per launch, as soon as `app_config.json` has been read and **Check for a new version at launch** is on (see [Config tab](#config-tab)). Waiting for the settings avoids a check the user turned off. Turning the setting on later does not check until the next launch.
+2. **Request**: `GET https://api.github.com/repos/simon0356/KazeSerial/releases/latest` from the webview (`fetch`, no token). This endpoint ignores drafts and pre-releases.
+3. **Comparison**: the release `tag_name` is compared with the running version (`getVersion()`). Both are read as dot-separated numbers, a leading `v` and any `-` or `+` suffix ignored (`v0.1.4` > `0.1.3`, missing parts count as 0). Only a strictly newer release is reported.
+4. **Dialog**: MUI `Dialog` titled **New version available**, with *KazeSerial {tag} is available on GitHub:*, the release page link (`html_url`), and a caption saying the check can be turned off in the Config tab. Clicking the link or **Open release page** opens the page in the default browser (`openUrl` of `@tauri-apps/plugin-opener`, permission `opener:default`) and closes the dialog. **Close**, Escape or a click outside closes it.
+
+When the request fails (offline, GitHub rate limit of 60 requests per hour without token, unexpected answer), nothing is shown: the error is only logged to the console, and the next launch checks again.
 
 ---
 
@@ -310,16 +330,40 @@ Line splitting and decoding live in `tail_splitter.rs` (`TailSplitter`, `decode_
 
 ## Highlight Settings Component
 
-A table-based UI to define highlight/filter rules, persisted to `highlight_settings.json` in the app config directory.
+A table-based UI to define highlight/filter rules, sorted into collapsible groups, persisted to `highlight_settings.json` in the app config directory.
 
-The Highlight tab panel has a 12px padding on the sides and 16px at the top (24px at the bottom), narrower than the other panels (24px) so the table gets more room.
+The Highlight tab panel has a 12px padding on the right, 4px on the left and 16px at the top (24px at the bottom), narrower than the other panels (24px) so the table gets more room. The left padding is the smallest so the group headers stand out on the left of their rules (see [Groups](#groups)); the Load / Save buttons get an 8px left margin to stay 12px from the edge.
+
+### Groups
+
+The rules are sorted into **groups**, to make a long list of rules easier to read. The only option of a group is whether its rules are enabled.
+
+- **Group header**: each group starts with a header row, with a slightly lighter background (`rgba(255,255,255,0.04)`) than the rules:
+
+  | Part | Column | Description |
+  |---|---|---|
+  | Drag handle | Indent and Drag handle (one cell) | `DragIndicatorIcon` on the left of the cell, to move the whole group, see [Drag-and-drop reordering](#drag-and-drop-reordering) |
+  | Chevron | Search to Advanced (one cell) | `ExpandMoreIcon` when expanded, `ChevronRightIcon` when collapsed, pulled 8px to the left (negative margin) next to the drag handle. Clicking the chevron or the name collapses or expands the group. Double-clicking the name renames the group, like the Rename button, and leaves the group collapsed or expanded as it was |
+  | Enable | | Checkbox right after the chevron, checked by default. Unchecking it disables all the rules of the group: they are kept and stay editable, but are not applied to the logs (see [Persistence](#persistence)), and the logs are refreshed. Tooltip: *Disable the rules of this group* / *Enable the rules of this group* |
+  | Name | | The group name in bold (in disabled text color when the group is disabled), followed by the number of rules of the group in secondary color, e.g. `Network (4)` |
+  | Rename | | `EditIcon` button, at the right end of the cell. Turns the name into a text field, with the name selected. Enter or leaving the field keeps the new name, Escape keeps the previous one. A name left empty (spaces only) keeps the previous one |
+  | Delete | Delete | `DeleteIcon` button. Deletes the group **and its rules**, without confirmation. Disabled when only one group is left, so there is always a group to put rules in |
+
+- **Indentation**: the rows of a group (rules, advanced child rows, **Add rule** row) start with an empty 8px **Indent** column without bottom border, which the group header spans. With the 4px left padding of the panel, the rules stay where they would be at 12px without this column, while the handle and chevron of the group header are shifted about 8px to the left of the rules.
+- **Default group**: with no saved rules (first launch), the table has a single empty group named **Default**. It is a group like the others: it can be renamed, moved and deleted (when it is not the only one).
+- **Disabled group**: its rule rows and their advanced child rows are shown at 45% opacity. Collapsing and disabling are independent.
+- **Collapse**: a collapsed group shows only its header row. Its rules are still applied to the logs, unless the group is disabled. The collapsed state is not saved: at launch and after a Load, every group is collapsed except the last one, where the MCP `add_highlight` tool adds its rules by default.
+- **Adding a rule**: the last row of an expanded group has a centered **Add rule** button, which appends a new rule to that group. It has the same style as the **Add group** button: MUI text `Button` (small, primary color, no uppercase) with an `AddIcon` before the label.
+- **Adding a group**: below the last group, a `+` button with the label **Add group** appends a group named **New group**, expanded, with no rule, and opens the rename field on its name.
+- **Priority**: the rules of the enabled groups are applied group after group, from top to bottom, and in each group from top to bottom, as if the table were a single list (see [Highlight processing pipeline](#highlight-processing-pipeline-process_line)). Moving a group thus changes the priority of its rules.
 
 ### Table structure
 
-Each row represents one rule. Columns (left to right):
+Below each group header, each row represents one rule of the group. Columns (left to right):
 
 | Column | Width | Description |
 |---|---|---|
+| Indent | 8px | Empty, see [Groups](#groups) |
 | Drag handle | 28px | `DragIndicatorIcon`, draggable for reordering |
 | Search | min 180px | Text input for the pattern, in a cell with no left padding to stay close to the drag handle and an 8px right padding before the color (the header label gets a 4px left padding so it lines up with the typed text, and a 2px bottom padding with a line height of 1 so it sits on the same line as the rotated option labels), with a tighter padding than the MUI small size (4px top, 1px bottom, 4px left, 8px right) to keep the rows short; the smaller bottom padding makes text without descenders look centered. Turns red (MUI `error` state) when `Regexp` is checked and the pattern is not a valid regex |
 | Color | 32px | `ColorPickerButton`: a swatch opening a Sketch color picker with preset colors |
@@ -346,10 +390,26 @@ Every option cell has a MUI `Tooltip` (placement `top`, with arrow). Each toolti
 - **ADVANCED**: *"Enable advanced mode to colorize individual regex capture groups with different colors (requires regex)"*
 - **Delete**: *"Delete this rule"*
 
+The buttons of a group header have their own tooltips: *"Rename this group"* and *"Delete this group and its rules"*.
+
 ### Drag-and-drop reordering
-- Each row has a drag handle (left column)
-- Dragging shows a 2px colored insertion indicator (`primary.main`) above or below the target row
-- Dropping reorders the array and saves
+- Each rule row and each group header has a drag handle (left column)
+- Dragging shows a 2px colored insertion indicator (`primary.main`) above or below the target row, not under its indent and drag handle cells
+- Dropping reorders the groups or the rules and saves
+- **A rule** can be moved inside its group or into another group:
+
+  | Dropped on | Result |
+  |---|---|
+  | A rule row (or its advanced child row) | Before or after that rule, depending on the half of the row under the pointer, in the group of that rule |
+  | A group header | First rule of that group (indicator below the header). Works for an empty or collapsed group, which stays collapsed |
+  | The **Add rule** row of a group | Last rule of that group (indicator above the row) |
+
+- **A group** is moved with its rules, before or after another group:
+
+  | Dropped on | Result |
+  |---|---|
+  | Upper half of a group header | Before that group (indicator above the header) |
+  | Lower half of a group header, or any other row of that group | After that group (indicator below the last row shown of the group) |
 
 ### Advanced mode (child row)
 When a rule has both `is_regex = true` and `advanced = true`, a single child row appears below the parent row:
@@ -371,24 +431,35 @@ When `is_regex = false`, the "Advanced" checkbox is disabled.
 
 ### Save / Load buttons
 Above the table (top-left, overlapping the table header slightly), two icon buttons allow exporting and importing the full rules set:
-- **Load** (`FolderOpenIcon`) — opens a file picker filtered to `.json`, reads and parses the file, replaces the current rules
-- **Save** (`SaveIcon`) — opens a save dialog filtered to `.json`, writes the current rules as formatted JSON
+- **Load** (`FolderOpenIcon`) — opens a file picker filtered to `.json`, reads and parses the file, replaces the current groups and rules. Files in the former format are accepted, see [Persistence](#persistence)
+- **Save** (`SaveIcon`) — opens a save dialog filtered to `.json`, writes the current groups and rules as formatted JSON, in the same format as `highlight_settings.json`
 
 These are independent from the auto-save to `AppConfig`.
 
 ### Persistence
 On every change, highlights are:
-1. Sent to the Rust backend via `invoke("set_highlights", { highlights: [...] })`
-2. Saved to `highlight_settings.json` in `BaseDirectory.AppConfig`
+1. Sent to the Rust backend via `invoke("set_highlights", { highlights: [...], groups: [...] })`: `highlights` is the flat list of the rules of the **enabled** groups, in priority order, and `groups` all the groups (`name`, `enabled` and rules), for the MCP [`get_highlights`](#tools) tool
+2. Saved to `highlight_settings.json` in `BaseDirectory.AppConfig`, as `{ "groups": [{ "id", "name", "enabled", "rules": [...] }] }`. A group without `enabled` (file written before this option) is loaded as enabled
 3. Applied to the lines already shown: once `set_highlights` has returned, the logs are refreshed (**Refresh**, `refresh_logs` command) after 300 ms without any other change, so typing a pattern does not reprocess the whole log on every key. Each change restarts the delay. The lines are read from the backend [log store](#log-store), so lines received meanwhile are neither lost nor shown twice, and lines evicted from the store (past its capacity) disappear
 
-On mount, highlights are loaded from that file, without a refresh (there are no logs yet at launch).
+On mount, highlights are loaded from that file, without a refresh (there are no logs yet at launch). Without the file, or when it cannot be read, the table has a single empty **Default** group.
 
-A rule added by the MCP `add_highlight` tool (`mcp-add-highlight` event) is appended as a new row and goes through steps 1 and 2; the tool refreshes the logs itself.
+**Former format**: before groups, the file was a plain array of rules. Such a file (`highlight_settings.json` or a file opened with Load) is loaded as a single group named **Default** holding all its rules, and is saved in the new format on the next change.
+
+A rule added by the MCP `add_highlight` tool (`mcp-add-highlight` event, payload `{ rule, group }`) is appended at the end of a group and goes through steps 1 and 2; the tool refreshes the logs itself. The group is:
+- without `group`: the last group;
+- with `group`: the first group with exactly that name, or else a new group with that name, appended after the last one.
 
 ### Rule data model (TypeScript)
 
 ```typescript
+interface HighlightGroup {
+  id: number;
+  name: string;            // "Default", "New group" when created from the table
+  enabled: boolean;        // default true; the rules of a disabled group are kept but not applied
+  rules: HighligtConfig[];
+}
+
 interface HighligtConfig {
   id: number;
   text: string;
@@ -411,6 +482,8 @@ interface AdvancedSelection {
 
 Default color for new rules: `#cc7f12`. New rules default to `is_regex: false`, `focus: true`, all others false.
 
+The collapsed groups and the group being renamed are UI state of the component (not part of `HighlightGroup`), so they are not saved.
+
 ---
 
 ## Backend (Rust)
@@ -422,6 +495,7 @@ struct AppState {
     serial_connection: Arc<Mutex<Option<Box<dyn SerialPort>>>>,
     serial_writer: Arc<Mutex<Option<Box<dyn SerialPort>>>>, // clone of the open port, to send without waiting for the read loop
     highlights: Arc<Mutex<Arc<Vec<HighlightSettings>>>>, // replaced as a whole, so each line only clones the Arc
+    highlight_groups: Arc<std::sync::Mutex<Vec<HighlightGroup>>>, // groups of the Highlight tab, served by MCP get_highlights
     message_id_counter: Arc<AtomicU64>,
     marker_counter: Arc<AtomicU64>,    // number of the last marker inserted
     log_files: Arc<std::sync::Mutex<LogFiles>>, // automatic save of the serial log, see Log Files
@@ -477,8 +551,10 @@ Drops the serial port connection. Emits a system message: `[HH:MM:SS] KazeSerial
 #### `send_serial(text, line_ending)`
 Sends `text` followed by `line_ending` (`"none"`, `"lf"`, `"cr"` or `"crlf"`) to the serial port, for the [send bar](#send-bar). Without an open port, returns an error. Otherwise appends the sent line `>> {text}` to the log with `publish_one`, then writes the bytes through `serial_writer` (`write_all` then `flush`, in `spawn_blocking`). A failure is returned as an error and shown as the system message `Send failed: {error}`.
 
-#### `set_highlights(highlights: Vec<HighlightMessage>)`
+#### `set_highlights(highlights: Vec<HighlightMessage>, groups: Vec<HighlightGroup>)`
 Compiles and stores highlight rules. Validates regexes (invalid rules are skipped). Converts the `advanced_selections` field into `AdvancedSelectionSetting` structs (parsing comma-separated group numbers).
+
+`highlights` is the flat list of the rules of the enabled groups, in priority order: the processing does not know about groups. `groups` (`HighlightGroup { name, enabled, rules: Vec<HighlightRule> }`, `enabled` defaulting to `true` when missing, rules in the persisted rule shape, ids ignored) is stored as is in `highlight_groups`, for the MCP `get_highlights` tool.
 
 #### `clear_logs()`
 Clears the [log store](#log-store) and resets the marker numbering. Called when the user clears the main log (Clear button or Ctrl+Shift+R). Unlike the MCP `clear_logs` tool, it does not emit `logs-cleared`, so the focus panel is left as the user chose.
@@ -691,7 +767,8 @@ Embedded [MCP](https://modelcontextprotocol.io) server (`mcp.rs`, `rmcp` crate) 
 | `wait_for_logs(after_id, timeout_ms=15000, max_lines=500)` | Blocks until lines with `id > after_id` arrive; returns them with the new `last_id` |
 | `wait_for_pattern(after_id, pattern, is_regex=false, ignore_case=true, skip_occurrences=0, timeout_ms=15000)` | Blocks until a line with `id > after_id` matches, after skipping `skip_occurrences` matches; returns it with the new `last_id` |
 | `clear_logs` | Clears the store, resets the marker numbering, and emits `logs-cleared` so the window is cleared too |
-| `add_highlight(pattern, is_regex=false, case_sensitive=true, color="#cc7f12", focus=true, remove=false, whole_line=false, advanced_selections=[])` | Emits `mcp-add-highlight` and waits (10 s max) for the window's `set_highlights`, then refreshes the logs (`refresh`), so the lines already shown are processed when it returns; returns the rule and the line counts (`total_lines`, `focus_lines`). `advanced_selections` is a list of `{ groups: [1, 3], color? }`. Rejected: invalid regex or color, advanced without regex or with `whole_line`, unknown group |
+| `get_highlights` | The groups of the Highlight tab in order, each with its `name`, `enabled` and its `rules` (persisted rule shape), as last sent by the window with `set_highlights`. Rules apply in that order, group after group; the rules of a group with `enabled` false are not applied |
+| `add_highlight(pattern, is_regex=false, case_sensitive=true, color="#cc7f12", focus=true, remove=false, whole_line=false, advanced_selections=[], group?)` | Emits `mcp-add-highlight` and waits (10 s max) for the window's `set_highlights`, then refreshes the logs (`refresh`), so the lines already shown are processed when it returns; returns the rule, the name of the group it was added to (`group`) and the line counts (`total_lines`, `focus_lines`). `advanced_selections` is a list of `{ groups: [1, 3], color? }`. `group` is the name of the group to add the rule to: the last group without it, a new group when no group has that name (see [Persistence](#persistence)). A rule added to a disabled group is not applied until the user enables the group. Rejected: invalid regex or color, advanced without regex or with `whole_line`, unknown capture group, empty `group` |
 
 Line ids are stable within a session and never reused. They give the order in which lines were added, which is the log order except for a [marker inserted above a line](#markers): `wait_for_logs` and `wait_for_pattern` walk lines in id order, so such a marker is reported once, as a new line, and `newest_id` is the largest id, not the id of the last line. The other tools return lines in log order.
 
@@ -708,7 +785,7 @@ Line ids are stable within a session and never reused. They give the order in wh
 | `serial-datas-focus-append` | `SerialMessage[]` | Batch of new focus-matched lines to append |
 | `file-watch-stopped` | *(empty)* | Emitted when the file follow loop exits (user stop or missing file). The frontend resets the Follow button. |
 | `logs-cleared` | *(empty)* | Emitted when an MCP client calls `clear_logs`. The frontend clears the main and focus logs so the window stays in sync. |
-| `mcp-add-highlight` | rule (`HighlightRule`, persisted rule shape) | Emitted by the MCP `add_highlight` tool. The Highlight tab appends the rule. |
+| `mcp-add-highlight` | `{ rule, group }`: `rule` in the persisted rule shape (`HighlightRule`), `group` the requested group name or `null` | Emitted by the MCP `add_highlight` tool. The Highlight tab appends the rule to that group, see [Persistence](#persistence). |
 | `serial-disconnected` | *(empty)* | Emitted when the read loop exits due to a hardware I/O error (device unplugged) without auto-reconnect. The frontend listens to this event to reset the Connect button to its disconnected state. |
 | `serial-reconnecting` | *(empty)* | Emitted when the port is lost with auto-reconnect: the backend waits for it to come back. The Serial tab shows a waiting caption. |
 | `serial-connection` | `boolean` | Emitted whenever the serial port is opened, lost or closed, with whether it is open now. The main page enables the [send bar](#send-bar) only while it is open. |
@@ -736,6 +813,7 @@ app/
     SendBar.tsx              — Send bar under the main terminal
     ConfigSettings.tsx       — Application settings (Config tab)
     McpSettings.tsx          — MCP server switch and port (Config tab)
+    UpdateDialog.tsx         — Update check at launch and new version dialog
   hooks/
     useAppConfig.ts          — Loads and saves the application settings
     useLogSearch.ts          — Search state and navigation (main terminal)

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import Box from '@mui/material/Box';
 import Checkbox from '@mui/material/Checkbox';
 import FormControlLabel from '@mui/material/FormControlLabel';
@@ -20,6 +20,11 @@ const STOPPED: McpStatus = { running: false, url: null, port: null };
 interface McpSettingsProps {
   port: number;
   onPortChange: (port: number) => void;
+  // Start the server at launch, saved in the settings; off by default
+  autoStart: boolean;
+  onAutoStartChange: (autoStart: boolean) => void;
+  // The settings file has been read: autoStart and port hold the saved values
+  isConfigLoaded: boolean;
 }
 
 const isValidPort = (text: string) => {
@@ -27,19 +32,14 @@ const isValidPort = (text: string) => {
   return text.trim() !== '' && Number.isInteger(port) && port >= 1 && port <= 65535;
 };
 
-/** Starts or stops the MCP server and sets its port. The server is never started automatically. */
-const McpSettings: React.FC<McpSettingsProps> = ({ port, onPortChange }) => {
+/** Starts or stops the MCP server and sets its port. The server starts at launch only if the user opted in. */
+const McpSettings: React.FC<McpSettingsProps> = ({ port, onPortChange, autoStart, onAutoStartChange, isConfigLoaded }) => {
   const [status, setStatus] = useState<McpStatus>(STOPPED);
   const [error, setError] = useState<string | null>(null);
   // Text being typed in the port field, applied on Enter or when the field loses focus
   const [portDraft, setPortDraft] = useState<string | null>(null);
-
-  useEffect(() => {
-    // The backend keeps the server alive across webview reloads, and KAZESERIAL_MCP_PORT starts it at launch
-    invoke<McpStatus>('get_mcp_status')
-      .then(setStatus)
-      .catch((err: unknown) => console.error(err));
-  }, []);
+  // Set once the server state has been read, or the server started, after the saved settings are known
+  const isLaunchDoneRef = useRef(false);
 
   // The backend also prints the URL into the log as a system message
   const start = (serverPort: number) =>
@@ -49,6 +49,22 @@ const McpSettings: React.FC<McpSettingsProps> = ({ port, onPortChange }) => {
         setError(null);
       })
       .catch((err: unknown) => setError(String(err)));
+
+  useEffect(() => {
+    if (!isConfigLoaded || isLaunchDoneRef.current) return;
+    isLaunchDoneRef.current = true;
+    if (autoStart) {
+      // Does nothing if the server already runs (webview reload, KAZESERIAL_MCP_PORT): its status is reported as is
+      start(port);
+    } else {
+      // The backend keeps the server alive across webview reloads, and KAZESERIAL_MCP_PORT starts it at launch
+      invoke<McpStatus>('get_mcp_status')
+        .then(setStatus)
+        .catch((err: unknown) => console.error(err));
+    }
+    // Runs once, as soon as the saved settings are known
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isConfigLoaded]);
 
   const stop = () =>
     invoke<McpStatus>('stop_mcp_server')
@@ -95,6 +111,10 @@ const McpSettings: React.FC<McpSettingsProps> = ({ port, onPortChange }) => {
           sx={{ width: 120 }}
         />
       </Box>
+      <FormControlLabel
+        label="Start MCP server at launch"
+        control={<Checkbox size="small" checked={autoStart} onChange={(e) => onAutoStartChange(e.target.checked)} />}
+      />
       {status.running && status.url && (
         <Typography variant="caption" sx={{ pl: 4, color: 'text.secondary' }}>
           Listening on {status.url}
